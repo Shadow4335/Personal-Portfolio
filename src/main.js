@@ -36,7 +36,7 @@ let scene = null;
 let issPos = null;
 let launched = false;
 const sceneReady = import('./scene/scene.js')
-  .then((m) => m.createScene($('.space'), { quality, reducedMotion: reduced }))
+  .then((m) => m.createScene($('.space'), { quality, reducedMotion: reduced, externalClock: true }))
   .catch((err) => {
     console.warn('3D scene unavailable, using the flat sky.', err);
     root.classList.add('no-webgl');
@@ -180,6 +180,7 @@ gsap.ticker.add(() => {
   if (scene) {
     scene.setJourney(j);
     scene.setVelocity(lenis.velocity);
+    scene.tick(performance.now()); // one clock: Lenis, ScrollTrigger and the canvas all advance in this callback
   }
   const txt = Math.round(altitude(j)).toLocaleString('en-US');
   if (txt !== lastAlt) { altVal.textContent = txt; lastAlt = txt; }

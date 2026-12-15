@@ -760,7 +760,7 @@ function makeStars(count, G, GC) {
 
 // ------------------------------------------------------------- scene ----
 
-export async function createScene(canvas, { quality = 'high', reducedMotion = false } = {}) {
+export async function createScene(canvas, { quality = 'high', reducedMotion = false, externalClock = false } = {}) {
   const high = quality !== 'low';
   let renderer;
   try {
@@ -1413,9 +1413,14 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
   }
 
   // ---- loop ----------------------------------------------------------------
-  let raf = 0, last = 0, acc = 0, frames = 0, disposed = false;
+  // With externalClock the page calls tick() from its own frame callback, after it has applied this frame's scroll,
+  // so the canvas and the DOM overlays that track it (the Earth label, the altimeter) are always in the same frame.
+  let raf = 0, last = 0, acc = 0, frames = 0, disposed = false, running = false;
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    step(now);
+  }
+  function step(now) {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     update(dt);
@@ -1437,12 +1442,14 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
     }
   }
   function start() {
-    if (raf || disposed) return;
+    if (running || disposed) return;
+    running = true;
     last = performance.now();
     acc = frames = 0;
-    raf = requestAnimationFrame(frame);
+    if (!externalClock) raf = requestAnimationFrame(frame);
   }
   function stop() {
+    running = false;
     cancelAnimationFrame(raf);
     raf = 0;
   }
@@ -1472,6 +1479,9 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
       tTarget = clamp(t, 0, 5);
       if (!journeySet) { tCur = tTarget; spr.x = tTarget; spr.v = 0; } // first call snaps (page restored mid-scroll)
       journeySet = true;
+    },
+    tick(now) {
+      if (externalClock && running && !disposed) step(now);
     },
     setIntro(p) {
       if (Number.isFinite(p)) intro = clamp(p, 0, 1);
