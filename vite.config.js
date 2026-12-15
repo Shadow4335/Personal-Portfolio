@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { wgslVitePlugin } from '@vgpu/wgsl/loader-vite';
 import { getIss } from './api/iss.js';
 
 export default defineConfig({
@@ -8,6 +9,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   plugins: [
+    wgslVitePlugin(), // .wgsl imports for the WebGPU layer (src/gpu)
     {
       // dev only: serve /api/iss with the same code the Vercel function runs
       name: 'iss-dev-api',

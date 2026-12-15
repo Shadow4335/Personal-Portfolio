@@ -8,6 +8,7 @@ My personal site. Scrolling is a climb: it starts on the launch pad and ends 6 b
 
 - **Opening film.** A sound gate, then twelve seconds in four beats: a terminal types `./takeoff --callsign AV26 --to orbit` and runs its pre-flight checks; the window gives way to a cockpit head-up display rolling down runway 26, whose edge lights are ones and zeros, with V1, ROTATE, POSITIVE RATE and GEAR UP callouts; the climb punches through cloud and keeps going on a log-scale altitude ladder past airliner height, the Kármán line and the ISS; then the stars fly together into my name before a telescope-aperture iris opens onto the site. Skippable (Esc), and same-session revisits skip it.
 - **3D scene** in three.js with procedural shaders: Earth built from Natural Earth coastlines, clouds, city lights and atmosphere, a cratered Moon, a starfield with a Milky Way band, and the Pale Blue Dot at the end. The camera is driven by scroll.
+- **WebGPU layer (progressive enhancement).** Where the browser has WebGPU, a second transparent canvas built with [VGPU](https://github.com/vercel-labs/vgpu) shares the three.js camera and draws the bodies with real NASA imagery: Earth (Blue Marble day side, city lights, ocean glint, relief, drifting clouds with shadows, atmosphere), the Moon (LRO colour with relief shading and earthshine), a modelled ISS with its orbit ring, and GPU particles (the station's wake, dust that streaks with scroll speed, sparkle). Without WebGPU, with reduced motion, or on any failure (texture fetch, device loss, a throwing frame, a 20 s stall) the three.js scene stays as it was. The camera also leans toward the live ISS at the hero and About waypoints on both paths.
 - **Live ISS position** from [wheretheiss.at](https://wheretheiss.at), shown in the About section and as a marker on the globe.
 - **Music and sound** made entirely with the Web Audio API (no audio files): a generative score that follows the film's chapters and then settles into a quiet background, plus keyboard ticks, radio squelch, callout tones, a jet spooling up and taking off, and Apollo-style Quindar tones on outgoing links. Toggle with the button or the `M` key.
 - **Mission-patch project cards** in a pinned 3D carousel, a skills star chart, a flight-log timeline, and tonight's Moon phase over Faridabad in the footer.
@@ -18,6 +19,8 @@ My personal site. Scrolling is a climb: it starts on the launch pad and ends 6 b
 ## Credits
 
 Coastlines: Natural Earth via `world-atlas`.
+
+Earth and Moon imagery (WebGPU layer): NASA Blue Marble Next Generation with topography and bathymetry (NASA Visible Earth); LRO LROC colour and LOLA elevation (NASA SVS); Earth night lights, specular and normal maps from the three.js examples (derived from NASA data). NASA imagery is public domain. `node scripts/make-textures.mjs` rebuilds `public/tex/`.
 
 ## Stack
 
@@ -30,7 +33,9 @@ npm install
 npm run dev
 ```
 
-Build with `npm run build` (output in `dist/`). Tests for the Moon-phase maths: `node --test test/`.
+Build with `npm run build` (output in `dist/`). Tests for the pure maths and helpers (Moon phase, camera bias, spring, textures plan, ISS model, particles): `node --test test/`.
+
+The WebGPU textures in `public/tex/` are checked in. `node scripts/make-textures.mjs` is only needed to regenerate them (macOS `sips` and `cwebp`; sources and licence are in the script header).
 
 ## Deploy
 

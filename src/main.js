@@ -44,6 +44,7 @@ const sceneReady = import('./scene/scene.js')
   });
 sceneReady.then((s) => {
   scene = s;
+  if (import.meta.env.DEV) window.__scene = s; // dev only: lets browser tests drive the scene
   if (s && issPos) s.setIss(...issPos);
 });
 
@@ -61,9 +62,20 @@ runIntro({ sound, sceneReady, reduced }).then(({ quick }) => {
   if (sound.enabled) sound.ambient(true);
   syncSoundUi();
   launched = true;
+  startGpuLayer();
   const target = location.hash && document.getElementById(location.hash.slice(1));
   if (target) setTimeout(() => lenis.scrollTo(target, { duration: 1.6 }), 600);
 });
+
+// WebGPU enhancement (lazy chunk, only after launch): real Earth/Moon imagery and a modelled ISS on a second canvas.
+// Any failure keeps the WebGL scene, which stays the baseline.
+function startGpuLayer() {
+  if (reduced || !('gpu' in navigator)) return;
+  // the scene can still be building when the intro finishes (slow device): wait for it rather than skip
+  Promise.all([sceneReady, import('./gpu/index.js')])
+    .then(([s, m]) => s && m.createGpuLayer({ canvas: $('.space-gpu'), scene: s, quality, reducedMotion: reduced }))
+    .catch((err) => console.warn('WebGPU layer unavailable, keeping the WebGL scene.', err));
+}
 
 function revealHero(quick) {
   document.fonts.ready.then(() => {

@@ -1,8 +1,13 @@
 // WebGL scene for the portfolio: Earth, atmosphere, Moon, Sun, stars and the
 // scroll-driven camera journey from low Earth orbit to the Pale Blue Dot.
 // World units: Earth radius = 1, Earth at the origin, Sun is a fixed direction.
+import { viewportSize } from '../viewport.js';
 import * as THREE from 'three';
 import { feature } from 'topojson-client';
+import { springStep } from '../spring.js';
+import { issBias, azimuthBias } from '../iss-bias.js';
+import { extrapolateIss, ISS_RATE } from '../gpu/orbit.js';
+import { packCamera } from '../gpu/camera-state.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -1135,6 +1140,20 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
   const ptr = new THREE.Vector2(), ptrS = new THREE.Vector2();
   let time = 0, issSet = false, journeySet = false;
   const prevIss = new THREE.Vector3();
+  // journey spring, camera feel, ISS motion between updates, and the hooks the WebGPU layer uses
+  const spr = { x: 0, v: 0 };
+  let rollV = 0, gpuBodies = false, issT0 = 0, issPhase0 = 0;
+  const bias = { yaw: 0, pitch: 0, az: 0 };
+  const issP0 = new THREE.Vector3(0, 0, 1), issN = new THREE.Vector3(0, 1, 0);
+  const issLocal = new THREE.Vector3(), issWorld = new THREE.Vector3(), issNWorld = new THREE.Vector3();
+  const afterRender = new Set();
+  const frameState = {
+    camera: new Float32Array(36), near: 0, far: 0, fovDeg: 50, aspect: 1,
+    sun: [S.x, S.y, S.z], issPos: [0, 0, 0], issNormal: [0, 1, 0], issLive: false, issAmt: 0, ringAmt: 0,
+    moonPos: [MOON_POS.x, MOON_POS.y, MOON_POS.z], moonRadius: MOON_R,
+    earthRotY: 0, t: 0, time: 0, velocity: 0, exposure: 1, width: 1, height: 1,
+  };
+  const camPosArr = [0, 0, 0];
 
   const pose = { pos: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 50, sx: 0, sy: 0 };
   const poseB = { pos: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 50, sx: 0, sy: 0 };
@@ -1204,8 +1223,12 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
     const N = v1 >= v2 ? n1 : n2;
     ring.quaternion.setFromUnitVectors(Y, N);
     const local = P.clone().applyQuaternion(ring.quaternion.clone().invert());
-    ringMat.uniforms.uPhase.value = ((Math.atan2(-local.z, local.x) / TAU) % 1 + 1) % 1;
+    issPhase0 = ((Math.atan2(-local.z, local.x) / TAU) % 1 + 1) % 1;
+    ringMat.uniforms.uPhase.value = issPhase0;
     iss.position.copy(P).multiplyScalar(ISS_R);
+    issP0.copy(P);
+    issN.copy(N);
+    issT0 = time;
     prevIss.copy(P);
     issSet = true;
   }
@@ -1213,8 +1236,7 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
   // ---- size ----------------------------------------------------------------
   let cssW = 1, cssH = 1;
   function resize() {
-    cssW = canvas.clientWidth || window.innerWidth;
-    cssH = canvas.clientHeight || window.innerHeight;
+    ({ w: cssW, h: cssH } = viewportSize(canvas.clientWidth, canvas.clientHeight, window.innerWidth, window.innerHeight));
     renderer.setPixelRatio(pr);
     renderer.setSize(cssW, cssH, false);
     camera.aspect = cssW / cssH;
@@ -1228,12 +1250,31 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
 
   function update(dt) {
     time += dt;
-    tCur += (tTarget - tCur) * (1 - Math.exp(-dt * 5.0)); // ~0.08 per frame at 60fps
-    if (Math.abs(tTarget - tCur) < 1e-4) tCur = tTarget;
+    spr.x = tCur;
+    springStep(spr, tTarget, dt, 5.5); // critically damped: no overshoot, settles in about a second and a half
+    tCur = clamp(spr.x, 0, 5);
+    if (tCur !== spr.x) spr.v = 0;
+    if (Math.abs(tTarget - tCur) < 1e-4 && Math.abs(spr.v) < 1e-3) { tCur = tTarget; spr.v = 0; }
     velRaw *= Math.exp(-dt * 4); // decays if the caller stops reporting
     const vk = 1 - Math.exp(-dt * (Math.abs(velRaw) > velS ? 10 : 3));
     velS += (Math.abs(velRaw) - velS) * vk;
     ptrS.lerp(ptr, 1 - Math.exp(-dt * 3));
+    rollV += (clamp(velRaw / 60, -1, 1) - rollV) * (1 - Math.exp(-dt * 4));
+
+    // Earth spin, and the ISS carried along its orbit between position updates (so it never snaps)
+    if (!reducedMotion) spin += dt * SPIN_RATE;
+    earthGroup.rotation.y = spin0 + spin;
+    earthGroup.updateMatrixWorld();
+    if (issSet) {
+      const el = Math.min(120, Math.max(0, time - issT0));
+      const p = extrapolateIss([issP0.x, issP0.y, issP0.z], [issN.x, issN.y, issN.z], el);
+      issLocal.set(p[0], p[1], p[2]).multiplyScalar(ISS_R);
+      iss.position.copy(issLocal);
+      ringMat.uniforms.uPhase.value = (((issPhase0 + (ISS_RATE * el) / TAU) % 1) + 1) % 1;
+      issWorld.copy(issLocal);
+      earthGroup.localToWorld(issWorld);
+      issNWorld.copy(issN).applyQuaternion(earthGroup.quaternion);
+    }
 
     journeyPose(tCur, pose);
     if (intro < 1) {
@@ -1248,14 +1289,37 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
       pose.sy = lerp(poseB.sy, pose.sy, w);
     }
 
+    // lean toward the live ISS so the station is usually in view: a look-around at the hero, a swing around
+    // Earth at the About stage. Smoothed, because the station slips behind the planet and the target jumps.
+    let tYaw = 0, tPitch = 0, tAz = 0;
+    if (issSet && intro >= 1 && !reducedMotion) {
+      const wH = 1 - smooth(0, 0.9, tCur);
+      const wA = smooth(0.2, 1.0, tCur) * (1 - smooth(1.0, 1.6, tCur));
+      const issArr = [issWorld.x, issWorld.y, issWorld.z];
+      tAz = azimuthBias({ camPos: pose.pos.toArray(), issPos: issArr, weight: wA, maxDeg: 15 });
+      const fwd = _v1.set(0, 0, -1).applyQuaternion(pose.q), up = _v2.set(0, 1, 0).applyQuaternion(pose.q);
+      const b = issBias({ camPos: pose.pos.toArray(), camForward: fwd.toArray(), camUp: up.toArray(), issPos: issArr, fovDeg: pose.fov, aspect: camera.aspect, weight: wH, maxDeg: 10, aim: { x: camera.aspect > 1.2 ? 0.62 : 0.2, y: 0.05 } });
+      tYaw = -b.yaw; // a positive yaw turns the camera left
+      tPitch = b.pitch;
+    }
+    const bk = 1 - Math.exp(-dt * 2.5);
+    bias.yaw += (tYaw - bias.yaw) * bk;
+    bias.pitch += (tPitch - bias.pitch) * bk;
+    bias.az += (tAz - bias.az) * bk;
+    if (Math.abs(bias.az) > 1e-6) {
+      _q1.setFromAxisAngle(Y, bias.az);
+      pose.pos.applyQuaternion(_q1);
+      pose.q.premultiply(_q1);
+    }
+
     // drift, pointer parallax, launch shake (all small local rotations)
     const drift = reducedMotion ? 0 : 1;
     const w4 = 1 - Math.min(1, Math.abs(tCur - 4));
     let yaw = (Math.sin(time * 0.05) * 0.25 + Math.sin(time * 0.021) * 1.4 * w4) * DEG * drift;
     let pitch = (Math.sin(time * 0.037 + 1.3) * 0.18 + Math.sin(time * 0.017) * 0.8 * w4) * DEG * drift;
-    let roll = 0;
-    yaw += -ptrS.x * 1.5 * DEG;
-    pitch += ptrS.y * 1.0 * DEG;
+    let roll = -rollV * 1.2 * DEG * drift; // a little lean into the scroll
+    yaw += -ptrS.x * 1.5 * DEG + bias.yaw;
+    pitch += ptrS.y * 1.0 * DEG + bias.pitch;
     if (shake > 0 && !reducedMotion) {
       const s = shake * DEG;
       yaw += s * 0.45 * (Math.sin(time * 71.3) + Math.sin(time * 43.7 + 1.1)) * 0.5;
@@ -1267,7 +1331,7 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
     camera.position.copy(pose.pos);
     camera.quaternion.copy(pose.q).multiply(_q2);
 
-    const kick = reducedMotion ? 0 : 8 * clamp(velS / 45, 0, 1);
+    const kick = reducedMotion ? 0 : 10 * clamp(velS / 45, 0, 1); // 8 of the old kick plus 2 of extra stretch
     camera.fov = pose.fov + kick;
     const dE = camera.position.length();
     const dMoon = camera.position.distanceTo(MOON_POS);
@@ -1283,9 +1347,6 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
     camFwd.setFromMatrixColumn(camera.matrixWorld, 2).negate();
 
     // Earth
-    if (!reducedMotion) spin += dt * SPIN_RATE;
-    earthGroup.rotation.y = spin0 + spin;
-    earthGroup.updateMatrixWorld();
     _q1.copy(earthGroup.quaternion).invert();
     earthMat.uniforms.uSunObj.value.copy(S).applyQuaternion(_q1);
     earthMat.uniforms.uCam.value.copy(camera.position);
@@ -1294,11 +1355,11 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
     atmoUniforms.uCam.value.copy(camera.position);
     atmoUniforms.uTwilight.value = 1 - smooth(0.004, 0.035, dE - 1);
     const inside = dE < 1.2; // back faces near/inside the shell so near-plane clipping never opens holes
-    atmoIn.visible = inside;
-    atmoOut.visible = !inside;
-    earth.visible = dE < 3000;
+    atmoIn.visible = inside && !gpuBodies;
+    atmoOut.visible = !inside && !gpuBodies;
+    earth.visible = dE < 3000 && !gpuBodies; // the WebGPU layer draws these when it is running
 
-    moon.visible = dMoon < 600;
+    moon.visible = dMoon < 600 && !gpuBodies;
     moonMat.uniforms.uCam.value.copy(camera.position);
 
     // stars & Milky Way: dim inside the bright lower atmosphere and at the Pale Blue Dot
@@ -1324,11 +1385,13 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
 
     // ISS
     const issAmt = smooth(40, 10, dE) * (issSet ? 1 : 0);
-    iss.visible = issAmt > 0.001;
-    ring.visible = iss.visible;
+    iss.visible = issAmt > 0.001 && !gpuBodies;
+    ring.visible = issAmt > 0.001 && !gpuBodies; // the WebGPU layer draws the ring too, so the planet can hide its far side
+    frameState.issAmt = issAmt;
     issMat.uniforms.uAmt.value = issAmt;
     issMat.uniforms.uTime.value = time;
     ringMat.uniforms.uAmt.value = issAmt * smooth(1.6, 3.5, dE);
+    frameState.ringAmt = ringMat.uniforms.uAmt.value;
 
     // Pale Blue Dot + sunbeam
     dotMat.uniforms.uAmt.value = smooth(4.35, 4.95, tCur);
@@ -1357,6 +1420,9 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
     last = now;
     update(dt);
     renderer.render(scene, camera);
+    for (const cb of afterRender) {
+      try { cb(); } catch (err) { console.warn('WebGPU layer callback failed', err); afterRender.delete(cb); }
+    }
     // adaptive resolution: back off when frames run long
     if (dt > 0 && dt < 0.1) {
       acc += dt;
@@ -1404,7 +1470,7 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
     setJourney(t) {
       if (!Number.isFinite(t)) return;
       tTarget = clamp(t, 0, 5);
-      if (!journeySet) tCur = tTarget; // first call snaps (page restored mid-scroll)
+      if (!journeySet) { tCur = tTarget; spr.x = tTarget; spr.v = 0; } // first call snaps (page restored mid-scroll)
       journeySet = true;
     },
     setIntro(p) {
@@ -1420,6 +1486,28 @@ export async function createScene(canvas, { quality = 'high', reducedMotion = fa
       if (Number.isFinite(x) && Number.isFinite(y)) ptr.set(clamp(x, -1, 1), clamp(y, -1, 1));
     },
     setIss,
+    // What the WebGPU layer needs each frame. The returned object and its arrays are reused.
+    getFrameState() {
+      const f = frameState;
+      camPosArr[0] = camera.position.x; camPosArr[1] = camera.position.y; camPosArr[2] = camera.position.z;
+      packCamera(camera.matrixWorldInverse.elements, camera.projectionMatrix.elements, camPosArr, f.camera);
+      f.near = camera.near; f.far = camera.far; f.fovDeg = camera.fov; f.aspect = camera.aspect;
+      f.issLive = issSet;
+      f.issPos[0] = issWorld.x; f.issPos[1] = issWorld.y; f.issPos[2] = issWorld.z;
+      f.issNormal[0] = issNWorld.x; f.issNormal[1] = issNWorld.y; f.issNormal[2] = issNWorld.z;
+      f.earthRotY = earthGroup.rotation.y;
+      f.t = tCur; f.time = time; f.velocity = velS; f.exposure = renderer.toneMappingExposure;
+      f.width = cssW; f.height = cssH;
+      return f;
+    },
+    onAfterRender(cb) {
+      afterRender.add(cb);
+      return () => afterRender.delete(cb);
+    },
+    // true: the WebGPU layer owns Earth, atmosphere, Moon and the ISS marker; false: this scene draws them
+    setGpuBodies(active) {
+      gpuBodies = !!active;
+    },
     project(name) {
       if (name !== 'earth') return null;
       _v2.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);

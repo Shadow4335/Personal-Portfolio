@@ -72,8 +72,11 @@ kbd {
 }
 
 /* ── Space backdrop ─────────────────────────────────────── */
-.space, .space-fallback, .grain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.space, .space-gpu, .space-fallback, .grain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .space { z-index: 0; display: block; }
+/* WebGPU layer: sits on the WebGL canvas, shares its camera, fades in once Earth and Moon textures are ready */
+.space-gpu { z-index: 0; display: block; opacity: 0; transition: opacity 0.7s ease; }
+.space-gpu.is-on { opacity: 1; }
 .space-fallback {
   z-index: 0; display: none;
   background:
@@ -85,7 +88,7 @@ kbd {
     radial-gradient(1px 1px at 90% 70%, #ccc, transparent),
     var(--void);
 }
-.no-webgl .space { display: none; }
+.no-webgl .space, .no-webgl .space-gpu { display: none; }
 .no-webgl .space-fallback { display: block; }
 .grain {
   z-index: 1; opacity: 0.06; mix-blend-mode: overlay;
