@@ -244,7 +244,7 @@
         <header class="sec-head">
           <p class="eyebrow mono"><span class="dot"></span>02 — Cislunar space · 200,000 km</p>
           <h2 id="work-h" class="h2 split">Missions</h2>
-          <p class="lede">Four projects I&rsquo;d point you to first. Two are live, two are prototypes, all of them started with a real problem.</p>
+          <p class="lede">Seven projects I&rsquo;d point you to first. Five are live, two are prototypes, and each one started with something I wanted to fix or understand.</p>
         </header>
       </div>
 
@@ -386,6 +386,112 @@
               <div class="m-links">
                 <a class="btn btn-solid" href="https://ree-solve.vercel.app" target="_blank" rel="noopener">Live demo <span aria-hidden="true">↗</span></a>
                 <a class="btn btn-line" href="https://github.com/Shadow4335/ReeSolve" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span></a>
+              </div>
+            </div>
+          </article>
+
+          <article class="mission" id="stellar-sandbox">
+            <div class="m-side">
+              <div class="patch-wrap">
+                <svg class="patch" viewBox="0 0 200 200" aria-hidden="true">
+                <circle class="p-rim" cx="100" cy="100" r="97" />
+                <circle class="p-ring" cx="100" cy="100" r="68" />
+                
+                <g class="p-art">
+                  <circle cx="100" cy="100" r="15" />
+                  <ellipse cx="100" cy="100" rx="48" ry="13" transform="rotate(-18 100 100)" />
+                  <path d="M60 78c14-22 66-22 80 0" />
+                  <circle class="p-hot" cx="140" cy="88" r="4.5" />
+                </g>
+                </svg>
+                <svg class="patch-spin" viewBox="0 0 200 200" aria-hidden="true">
+                  <defs><path id="pp5" d="M100 100m-79 0a79 79 0 1 1 158 0a79 79 0 1 1-158 0" /></defs>
+                  <text class="p-text"><textPath href="#pp5">STELLAR SANDBOX · FLY A BLACK HOLE · AV-05 ·</textPath></text>
+                </svg>
+              </div>
+              <p class="m-code mono">AV-05 · WebGPU</p>
+              <p class="m-status mono" data-s="live">Live</p>
+            </div>
+            <div class="m-body">
+              <h3 class="m-name">Stellar Sandbox</h3>
+              <p class="m-tag">A black hole and a solar system to fly around</p>
+              <p>A live Gargantua, the black hole from <em>Interstellar</em>, and a Solar System you can fly through, drawn on the GPU with VGPU. An explainer opens from the simulation, and you can switch to a white hole or between the film&rsquo;s look and one with the physics added. The Solar System tab runs the Sun, eight planets and seven large moons on real orbits (JPL elements), at true or squeezed scale. You can steer with your hands through the webcam; the tracking stays in the browser. The simulation needs a WebGPU browser, the explainer works without one.</p>
+              <p class="m-role mono">Independent project, not affiliated with the film</p>
+              <ul class="m-stack mono"><li>WebGPU</li><li>VGPU</li><li>TypeScript</li><li>MediaPipe</li></ul>
+              <div class="m-links">
+                <a class="btn btn-solid" href="https://stellar-sandbox-eight.vercel.app" target="_blank" rel="noopener">Live demo <span aria-hidden="true">↗</span></a>
+                <a class="btn btn-line" href="https://github.com/Shadow4335/Stellar-Sandbox" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span></a>
+              </div>
+            </div>
+          </article>
+
+          <article class="mission" id="pipeline-explorer">
+            <div class="m-side">
+              <div class="patch-wrap">
+                <svg class="patch" viewBox="0 0 200 200" aria-hidden="true">
+                <circle class="p-rim" cx="100" cy="100" r="97" />
+                <circle class="p-ring" cx="100" cy="100" r="68" />
+                
+                <g class="p-art">
+                  <path d="M58 76h22v16H58zM88 76h22v16H88z" />
+                  <path d="M69 98v14M99 98v14" />
+                  <path d="M69 112l18 22M99 112l-18 22" />
+                  <path d="M122 84l26-12M122 84l8 30M148 72l-18 42" />
+                  <circle class="p-hot" cx="87" cy="134" r="6" />
+                </g>
+                </svg>
+                <svg class="patch-spin" viewBox="0 0 200 200" aria-hidden="true">
+                  <defs><path id="pp6" d="M100 100m-79 0a79 79 0 1 1 158 0a79 79 0 1 1-158 0" /></defs>
+                  <text class="p-text"><textPath href="#pp6">LLM PIPELINE EXPLORER · TEXT TO VECTORS · AV-06 ·</textPath></text>
+                </svg>
+              </div>
+              <p class="m-code mono">AV-06 · Learning tool</p>
+              <p class="m-status mono" data-s="live">Live</p>
+            </div>
+            <div class="m-body">
+              <h3 class="m-name">LLM Pipeline Explorer</h3>
+              <p class="m-tag">See how a language model reads text, one step at a time</p>
+              <p>Text becomes tokens, tokens become IDs, IDs become vectors. Build a vocabulary from your own sentences, watch an unknown word get cut into subword pieces so the model never gets stuck, then plot the tokens as points in 3D. Static embeddings give a word one point; contextual ones move it, so the river bank and the money bank land in different places.</p>
+              <p class="m-role mono">Interactive explainer, one page</p>
+              <ul class="m-stack mono"><li>HTML</li><li>JavaScript</li></ul>
+              <div class="m-links">
+                <a class="btn btn-solid" href="https://pipeline-explorer-eta.vercel.app" target="_blank" rel="noopener">Live demo <span aria-hidden="true">↗</span></a>
+                <a class="btn btn-line" href="https://github.com/Shadow4335/LLM-Pipeline-Explorer" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span></a>
+              </div>
+            </div>
+          </article>
+
+          <article class="mission" id="mini-google">
+            <div class="m-side">
+              <div class="patch-wrap">
+                <svg class="patch" viewBox="0 0 200 200" aria-hidden="true">
+                <circle class="p-rim" cx="100" cy="100" r="97" />
+                <circle class="p-ring" cx="100" cy="100" r="68" />
+                
+                <g class="p-art">
+                  <circle cx="92" cy="92" r="26" />
+                  <path d="m111 111 26 26" />
+                  <path d="M80 84h24M80 94h24M80 104h14" />
+                  <circle class="p-hot" cx="122" cy="76" r="4.5" />
+                </g>
+                </svg>
+                <svg class="patch-spin" viewBox="0 0 200 200" aria-hidden="true">
+                  <defs><path id="pp7" d="M100 100m-79 0a79 79 0 1 1 158 0a79 79 0 1 1-158 0" /></defs>
+                  <text class="p-text"><textPath href="#pp7">MINI GOOGLE · PAGERANK VS KEYWORDS · AV-07 ·</textPath></text>
+                </svg>
+              </div>
+              <p class="m-code mono">AV-07 · Search</p>
+              <p class="m-status mono" data-s="live">Live</p>
+            </div>
+            <div class="m-body">
+              <h3 class="m-name">Mini Google</h3>
+              <p class="m-tag">Why keyword stuffing fails, shown on six pages</p>
+              <p>A small 1998-style search engine over six pages that ranks the same results two ways side by side: counting keywords, and PageRank worked out from the link graph. Search &ldquo;pizza&rdquo; and the page that repeats the word ten times tops the keyword list, then lands last on PageRank because nobody links to it. A how-it-works page draws the link graph and shows the maths.</p>
+              <p class="m-role mono">Keyword search and PageRank written from scratch</p>
+              <ul class="m-stack mono"><li>HTML</li><li>CSS</li><li>JavaScript</li></ul>
+              <div class="m-links">
+                <a class="btn btn-solid" href="https://mini-google-one.vercel.app" target="_blank" rel="noopener">Live demo <span aria-hidden="true">↗</span></a>
+                <a class="btn btn-line" href="https://github.com/Shadow4335/Mini-Google" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span></a>
               </div>
             </div>
           </article>
