@@ -1,35 +1,30 @@
 // The opening film, drawn on a 2D canvas as a pure function of time t (seconds).
 // intro.js owns the clock, the sound cues and the HTML overlay; this file only paints.
-// Three beats: a terminal boots the flight, a cockpit HUD takes off and climbs, and the climb
-// keeps going past the Kármán line until the stars pull together into my name.
+// Three new beats, then the old finish: a poster of orbits and a ring draws in, an ember point
+// burns up an ascent arc to orbit, a transfer arc carries it out to the Moon, and the stars pull
+// together into my name before the iris opens.
 
-export const T = { boot: 0, roll: 2.8, rotate: 4.6, space: 7.4, light: 8.8, hit: 10.2, iris: 10.8, end: 12.0 };
+export const T = { poster: 0, burn: 2.8, transfer: 6.2, light: 8.8, hit: 10.2, iris: 10.8, end: 12.0 };
 
-export const PROMPT = './takeoff --callsign AV26 --to orbit';
-export const TYPE_AT = [0.35, 1.15]; // the prompt types itself in this window
-export const BOOT = [
-  [1.3, 'compile flight_plan.ts', 'ok'],
-  [1.55, 'pre-flight checklist', '12/12'],
-  [1.8, 'weather VIDP', 'VFR 260/08'],
-  [2.05, 'atc clearance', 'RWY 26'],
-];
-export const SPOOL = 2.3; // engines spool up; the takeoff roll starts at T.roll
-export const CALLOUTS = [[4.15, 'V1'], [T.rotate, 'ROTATE'], [5.05, 'POSITIVE RATE'], [5.5, 'GEAR UP']];
-
-// altitude (km) and ground speed (km/h) through the film. V1 ≈ 130 kt, rotate ≈ 157 kt, orbit ≈ 7.7 km/s
-const ALT = [[T.rotate, 0], [5.4, 0.5], [6.0, 3], [6.6, 11], [T.space, 100], [8.3, 408], [T.end, 420]];
-const SPEED = [[T.roll, 0], [3.6, 60], [4.15, 240], [T.rotate, 290], [5.4, 420], [6.6, 900], [T.space, 9000], [8.3, 27600]];
-const MARKS = [[0, 'RUNWAY 26', 'RWY 26'], [11, 'AIRLINERS', 'JETS'], [100, 'KÁRMÁN LINE', 'KÁRMÁN'], [408, 'ISS', 'ISS']];
+export const MARKS = [[11, 'AIRLINERS', 'JETS'], [100, 'KÁRMÁN LINE', 'KÁRMÁN'], [408, 'ISS ORBIT', 'ISS'], [384400, 'THE MOON', 'MOON']];
+export const STAGES = [[3.4, 'MAX-Q'], [4.2, 'STAGE SEP'], [5.3, 'ORBIT INSERTION'], [6.9, 'TRANSLUNAR BURN']];
+// altitude (km) through the film: pad, airliners, Kármán line, ISS orbit (held until the translunar burn), then the Moon as the ember arrives
+const ALT = [[T.burn, 0], [3.9, 11], [4.7, 100], [5.5, 408], [STAGES[3][0], 408], [T.light - 0.3, 384400]];
 function table(rows, x) {
   if (x <= rows[0][0]) return rows[0][1];
   for (let i = 1; i < rows.length; i++) {
-    if (x <= rows[i][0]) { const [x0, y0] = rows[i - 1], [x1, y1] = rows[i]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); }
+    if (x <= rows[i][0]) { const [x0, y0] = rows[i - 1], [x1, y1] = rows[i]; return y0 + (y1 - y0) * ((x - x0) / (x1 - x0)); } // divide first so a knot lands exactly on its value
   }
   return rows[rows.length - 1][1];
 }
 export const altKm = (t) => table(ALT, t);
-export const speed = (t) => table(SPEED, t);
-export const fmtAlt = (km) => (km < 1 ? `${Math.round(km * 1000)} M` : `${km.toFixed(km < 100 ? 1 : 0)} KM`);
+export const fmtAlt = (km) => (km < 1 ? `${Math.round(km * 1000)} M` : km < 100 ? `${km.toFixed(1)} KM` : `${Math.round(km).toLocaleString('en-US')} KM`);
+
+// Vertical anchors that keep the altitude scale and the launch point clear of the bottom corner notes on short screens.
+export const layoutY = (h, narrow) => {
+  const bot = h - (narrow ? 172 : 150); // baseline of the bottom corner notes, above the HUD caption
+  return { bot, scaleY0: Math.min(h * 0.8, bot - 36), launchY: Math.min(h * (narrow ? 0.74 : 0.8), bot - 40) };
+};
 
 const BONE = '236,230,218';
 const ICE = '169,203,236';
@@ -43,7 +38,6 @@ const inOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
 const out = (x) => 1 - Math.pow(1 - x, 3);
 const MONO = '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace';
 const DISPLAY = '"Archivo Variable", Archivo, "Helvetica Neue", Arial, sans-serif';
-const S = 3; // runway edge-light spacing, world units
 
 // small seeded RNG so the sky is the same on every visit
 function rng(seed) {
@@ -55,16 +49,14 @@ function rng(seed) {
   };
 }
 
-const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const mix = (a, b, x) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], x))).join(',')})`; };
 
 export function createFilm(canvas, { lowPower = false } = {}) {
   const ctx = canvas.getContext('2d');
   const rand = rng(26);
   const sky = Array.from({ length: lowPower ? 320 : 640 }, () => ({ x: rand(), y: rand(), m: rand() ** 3, p: rand() * TAU }));
-  const city = Array.from({ length: lowPower ? 50 : 110 }, () => ({ x: (rand() - 0.5) * 260, z: 70 + rand() * 180, m: rand() }));
-  const cloud = Array.from({ length: 14 }, () => ({ an: rand() * TAU, ph: rand(), r: 0.6 + rand() * 0.8 }));
-  let w = 0, h = 0, R = 0, cx = 0, cy = 0, f = 1, narrow = false;
+  const epoch = Date.now(); // the poster's corner clock starts at the real UTC time and ticks with the film
+  let w = 0, h = 0, R = 0, cx = 0, cy = 0, narrow = false;
+  let g = { P0: [0, 0], C0: [0, 0], C1: [0, 0], M: [0, 0], E: [0, 0], D: [0, 0], arcA: [], arcB: [], low: { x: 0, y: 0, rx: 1, ry: 1, rot: 0 }, high: { x: 0, y: 0, rx: 1, ry: 1, rot: 0 } }; // where the poster's orbits, arcs and Moon sit
   let name = null; // { pts, links, fs, lines, top, lh }
 
   function resize() {
@@ -74,7 +66,19 @@ export function createFilm(canvas, { lowPower = false } = {}) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     R = Math.min(w, h) * (narrow ? 0.36 : 0.29);
     cx = w / 2; cy = h / 2 - (narrow ? h * 0.05 : 0);
-    f = Math.max(w, h) * 0.75; // lens focal length in px
+    g = {
+      P0: [w * (narrow ? 0.55 : 0.2), layoutY(h, narrow).launchY], // the launch point, clear of the corner notes
+      C0: narrow ? [w * 0.5, h * 0.3] : [w * 0.17, h * 0.28], // a gravity turn: straight up, then over
+      M: narrow ? [w * 0.78, h * 0.2] : [w * 0.84, h * 0.24], // the Moon
+      C1: [cx, h * (narrow ? 0.04 : 0.06)],
+      high: { x: cx, y: cy - R * 0.15, rx: R * (narrow ? 1.5 : 2.15), ry: R * (narrow ? 0.6 : 0.8), rot: -0.32 },
+      low: { x: cx + R * 0.1, y: cy + R * 0.55, rx: R * (narrow ? 1.1 : 1.45), ry: R * (narrow ? 0.4 : 0.5), rot: 0.2 },
+    };
+    // points that never change with t: where the ascent meets the ISS orbit, where the translunar burn leaves it, and both guide arcs
+    g.E = ellPt(g.low, TH_ARR);
+    g.D = ellPt({ ...g.low, ry: g.low.ry * tilt(T_DEPART) }, TH_ARR + (T_DEPART - T_COAST) * COAST);
+    g.arcA = Array.from({ length: 41 }, (_, i) => bez(g.P0, g.C0, g.E, i / 40));
+    g.arcB = Array.from({ length: 41 }, (_, i) => bez(g.D, g.C1, g.M, i / 40));
     name = layoutName();
   }
 
@@ -118,13 +122,13 @@ export function createFilm(canvas, { lowPower = false } = {}) {
   }
 
   /* ── pieces ───────────────────────────────────────────── */
-  function stars(t, alpha) {
+  function stars(t, alpha, shift = 0) { // shift: sideways drift in px, wrapped, for parallax
     if (alpha <= 0) return;
     for (const s of sky) {
       const a = alpha * (0.2 + 0.8 * s.m) * (0.75 + 0.25 * Math.sin(t * 2.6 + s.p));
       const z = 0.6 + s.m * 1.6;
       ctx.fillStyle = `rgba(${BONE},${a.toFixed(3)})`;
-      ctx.fillRect(s.x * w, s.y * h, z, z);
+      ctx.fillRect((((s.x * w + shift * (0.4 + s.m)) % w) + w) % w, s.y * h, z, z);
     }
   }
 
@@ -134,221 +138,178 @@ export function createFilm(canvas, { lowPower = false } = {}) {
     ctx.fillText(str, x, y);
   }
 
-  /* ── beat 1: the terminal ─────────────────────────────── */
-  function terminal(t) {
-    const a = seg(t, 0, 0.25) * (1 - seg(t, 2.7, 3.0));
-    if (a <= 0) return;
-    const fs = narrow ? 11 : 14, lh = fs * 1.8, W = Math.min(620, w - 32), H = lh * 8 + 34;
-    const z = 1 + inOut(seg(t, 2.55, 3.0)) * 0.5; // the window rushes past as the runway takes over
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.translate(cx, cy); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
-    ctx.fillStyle = 'rgba(8,10,16,0.92)'; ctx.strokeStyle = `rgba(${BONE},0.22)`; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(0, 0, W, H, 10); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, 30); ctx.lineTo(W, 30); ctx.stroke();
-    ['255,95,87', '254,188,46', '40,200,64'].forEach((c, i) => { ctx.fillStyle = `rgba(${c},0.85)`; ctx.beginPath(); ctx.arc(18 + i * 18, 15, 5, 0, TAU); ctx.fill(); });
-    text(narrow ? 'av26 — zsh' : 'av26 — flight-computer — zsh', W / 2, 15, 11, `rgba(${BONE},0.5)`, 'center');
+  /* ── geometry shared by the three beats ───────────────── */
+  // point on a tilted ellipse at angle th
+  const ellPt = (e, th) => {
+    const c = Math.cos(th) * e.rx, s = Math.sin(th) * e.ry, cr = Math.cos(e.rot), sr = Math.sin(e.rot);
+    return [e.x + c * cr - s * sr, e.y + c * sr + s * cr];
+  };
+  const bez = (a, b, c, u) => {
+    const v = 1 - u;
+    return [v * v * a[0] + 2 * v * u * b[0] + u * u * c[0], v * v * a[1] + 2 * v * u * b[1] + u * u * c[1]];
+  };
+  const TH_ARR = -1.1, COAST = 1.6, T_COAST = T.transfer - 0.2, T_DEPART = STAGES[3][0]; // coast around the ISS orbit, then the translunar burn
+  const tilt = (t) => lerp(1, 0.35, inOut(seg(t, T.transfer, T.transfer + 1.2))); // the orbits lean over as we leave
+  const lowAt = (t) => ({ ...g.low, ry: g.low.ry * tilt(t) });
+  const highAt = (t) => ({ ...g.high, ry: g.high.ry * tilt(t) });
 
-    const x0 = 18, y0 = 30 + lh * 0.9, host = narrow ? '~ %' : 'arnav@faridabad ~ %';
-    const n = Math.floor(PROMPT.length * seg(t, TYPE_AT[0], TYPE_AT[1]));
-    ctx.font = `500 ${fs}px ${MONO}`;
-    const hw = ctx.measureText(host + ' ').width;
-    text(host, x0, y0, fs, `rgb(${SIG})`, 'left', 600);
-    text(PROMPT.slice(0, n), x0 + hw, y0, fs, `rgb(${BONE})`);
-    if (t < TYPE_AT[1] + 0.1 && Math.sin(t * 18) > -0.2) {
-      ctx.fillStyle = `rgb(${BONE})`; ctx.fillRect(x0 + hw + ctx.measureText(PROMPT.slice(0, n)).width + 2, y0 - fs * 0.55, fs * 0.55, fs * 1.1);
-    }
-    const cols = narrow ? 30 : 34;
-    BOOT.forEach(([at, label, val], i) => {
-      if (t < at) return;
-      const y = y0 + lh * (i + 1);
-      text('✓', x0, y, fs, `rgb(${ICE})`, 'left', 700);
-      const line = `  ${label} `.padEnd(cols - val.length, '.') + ` ${val}`;
-      text(line, x0 + fs * 0.6, y, fs, `rgba(${BONE},0.85)`);
-    });
-    if (t >= SPOOL) {
-      const y = y0 + lh * (BOOT.length + 1), k = seg(t, SPOOL, T.roll - 0.1), cells = narrow ? 10 : 16, on = Math.round(k * cells);
-      text('▸', x0, y, fs, `rgb(${SIG})`, 'left', 700);
-      text(`  engines  [${'■'.repeat(on)}${'·'.repeat(cells - on)}] ${String(Math.round(k * 100)).padStart(3)}%`, x0 + fs * 0.6, y, fs, `rgba(${BONE},0.85)`);
-    }
-    if (t >= T.roll - 0.25) text('cleared for takeoff.', x0, y0 + lh * (BOOT.length + 2), fs, `rgb(${SIG})`, 'left', 700);
-    ctx.restore();
+  // the ember: pad → ascent arc → coast along the ISS orbit → transfer arc to the Moon
+  function emberPos(t) {
+    if (t <= T.burn) return g.P0;
+    if (t <= T_COAST) return bez(g.P0, g.C0, g.E, inOut(seg(t, T.burn, T_COAST)));
+    if (t <= T_DEPART) return ellPt(lowAt(t), TH_ARR + (t - T_COAST) * COAST);
+    return bez(g.D, g.C1, g.M, inOut(seg(t, T_DEPART, T.light - 0.3)));
   }
 
-  /* ── beat 2: the cockpit HUD ──────────────────────────── */
-  const pitch = (t) => 13 * inOut(seg(t, T.rotate, T.rotate + 0.7)) + 10 * inOut(seg(t, 5.8, 6.8)); // degrees nose-up
-  const camH = (t) => 1 + 12 * Math.max(0, t - T.rotate) ** 2; // eye height above the runway
-  const dist = (t) => 6 * Math.max(0, t - T.roll) ** 2; // distance rolled down the runway
-
-  function world(t, a, hy) {
-    if (a <= 0) return;
-    const H = camH(t), d = dist(t), up = seg(t, 6.0, 7.4);
-    ctx.save();
-    ctx.globalAlpha = a;
-    // dawn sky that drains to black as the air runs out
-    const g = ctx.createLinearGradient(0, hy - h, 0, hy);
-    g.addColorStop(0, mix('#071022', '#030409', up));
-    g.addColorStop(0.75, mix('#14284a', '#030409', up));
-    g.addColorStop(1, mix('#8a5a44', '#06101e', up));
-    ctx.fillStyle = g; ctx.fillRect(0, Math.min(0, hy - h), w, Math.max(h, hy) + 2);
-    ctx.fillStyle = '#05060a'; ctx.fillRect(0, hy, w, h - hy + 2);
-    // the city on the horizon
-    for (const c of city) {
-      const y = hy + (f * H) / c.z;
-      if (y > h) continue;
-      ctx.fillStyle = `rgba(255,${190 + c.m * 50},${120 + c.m * 60},${(0.35 + 0.5 * c.m).toFixed(2)})`;
-      ctx.fillRect(cx + (f * c.x) / c.z, y, 1.6, 1.6);
-    }
-    // runway: asphalt, centreline, and edge lights that are ones and zeros
-    const P = (X, Z) => [cx + (f * X) / Z, hy + (f * H) / Z];
-    const zn = 0.5, zf = Math.max(zn + 1, 160 - d);
-    ctx.fillStyle = '#151820';
-    ctx.beginPath(); ctx.moveTo(...P(-2.2, zn)); ctx.lineTo(...P(2.2, zn)); ctx.lineTo(...P(2.2, zf)); ctx.lineTo(...P(-2.2, zf)); ctx.fill();
-    ctx.fillStyle = `rgba(${BONE},0.45)`;
-    for (let i = Math.ceil(d / S); i * S - d < zf; i++) {
-      const z1 = Math.max(zn, i * S - d + 0.6), z2 = i * S - d + 1.8;
-      if (z2 <= zn) continue;
-      ctx.beginPath(); ctx.moveTo(...P(-0.07, z1)); ctx.lineTo(...P(0.07, z1)); ctx.lineTo(...P(0.07, z2)); ctx.lineTo(...P(-0.07, z2)); ctx.fill();
-    }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = Math.ceil((d + 1.5) / S); i * S - d < zf; i++) {
-      const z = i * S - d, size = Math.min(44, (f * 0.6) / z);
-      if (size < 3) break;
-      const last = i * S > 130; // the last stretch of runway lights goes amber, as on a real runway
-      ctx.font = `700 ${size.toFixed(1)}px ${MONO}`;
-      ctx.fillStyle = last ? `rgba(255,190,90,${(1 - z / 170).toFixed(2)})` : `rgba(${BONE},${(1 - z / 170).toFixed(2)})`;
-      for (const X of [-2.6, 2.6]) { const [x, y] = P(X, z); ctx.fillText((i + (X > 0)) % 2 ? '1' : '0', x, y); }
-    }
-    ctx.restore();
+  /* ── beat 1: the poster ───────────────────────────────── */
+  function note(x, y, align, main, sub, a) {
+    if (a <= 0.01) return;
+    ctx.letterSpacing = '0.12em';
+    text(main, x, y, narrow ? 10 : 12, `rgba(${BONE},${(0.85 * a).toFixed(3)})`, align, 600);
+    text(sub, x, y + (narrow ? 15 : 18), narrow ? 8 : 10, `rgba(${ICE},${(0.6 * a).toFixed(3)})`, align, 500);
+    ctx.letterSpacing = '0px';
   }
 
-  // punching up through a cloud layer
-  function clouds(t) {
-    const band = seg(t, 5.5, 5.75) * (1 - seg(t, 6.15, 6.45));
-    if (band <= 0) return;
-    ctx.save();
-    for (const c of cloud) {
-      const ph = (t * 1.4 + c.ph) % 1, rr = ph * ph * Math.max(w, h) * 0.9, s = (60 + ph * 520) * c.r;
-      ctx.globalAlpha = band * 0.5 * Math.sin(ph * Math.PI);
-      ctx.drawImage(puff, cx + Math.cos(c.an) * rr - s / 2, cy + Math.sin(c.an) * rr * 0.7 - s / 2, s, s * 0.6);
-    }
-    ctx.globalAlpha = band * 0.18; ctx.fillStyle = `rgb(${BONE})`; ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-  }
-  const puff = document.createElement('canvas');
-  puff.width = puff.height = 64;
-  { const p = puff.getContext('2d'), g = p.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(236,230,218,1)'); g.addColorStop(0.5, 'rgba(236,230,218,0.42)'); g.addColorStop(1, 'rgba(236,230,218,0)');
-    p.fillStyle = g; p.fillRect(0, 0, 64, 64); }
-
-  function hud(t, a, hy) {
+  function poster(t) {
+    const a = seg(t, 0, 0.4) * (1 - seg(t, T.light, T.light + 0.8));
     if (a <= 0) return;
-    const ppd = f * DEG, L = Math.min(w * 0.2, 170), gap = Math.min(w * 0.06, 48), col = (k) => `rgba(${ICE},${k})`;
-    const shake = (1 - seg(t, T.rotate, T.rotate + 0.3)) * seg(t, T.roll, T.roll + 0.4) * 1.2;
     ctx.save();
-    ctx.globalAlpha = a;
-    ctx.translate(Math.sin(t * 87) * shake, Math.sin(t * 61) * shake);
-    ctx.lineWidth = 1.3; ctx.strokeStyle = col(0.85);
-    // pitch ladder, clipped to the middle of the glass
-    ctx.save();
-    ctx.beginPath(); ctx.rect(cx - L - 40, cy - R * 1.05, (L + 40) * 2, R * 2.1); ctx.clip();
-    for (let p = -20; p <= 40; p += 5) {
-      const y = hy - p * ppd;
-      if (p === 0) { ctx.beginPath(); ctx.moveTo(cx - L - 40, y); ctx.lineTo(cx - gap, y); ctx.moveTo(cx + gap, y); ctx.lineTo(cx + L + 40, y); ctx.stroke(); continue; }
-      const tick = p > 0 ? 8 : -8;
-      ctx.setLineDash(p < 0 ? [6, 5] : []);
-      ctx.beginPath();
-      ctx.moveTo(cx - L, y + tick); ctx.lineTo(cx - L, y); ctx.lineTo(cx - gap, y);
-      ctx.moveTo(cx + gap, y); ctx.lineTo(cx + L, y); ctx.lineTo(cx + L, y + tick);
-      ctx.stroke();
-      text(String(Math.abs(p)), cx - L - 8, y, 10, col(0.8), 'right');
-      text(String(Math.abs(p)), cx + L + 8, y, 10, col(0.8));
-    }
-    ctx.setLineDash([]);
-    ctx.restore();
-    // aircraft reference and flight path marker
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx - 30, cy); ctx.lineTo(cx - 12, cy); ctx.lineTo(cx - 6, cy + 7); ctx.lineTo(cx, cy); ctx.lineTo(cx + 6, cy + 7); ctx.lineTo(cx + 12, cy); ctx.lineTo(cx + 30, cy); ctx.stroke();
-    const fy = cy + 4 * ppd * seg(t, T.rotate, T.rotate + 0.8);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(cx, fy, 6, 0, TAU); ctx.moveTo(cx - 16, fy); ctx.lineTo(cx - 6, fy); ctx.moveTo(cx + 6, fy); ctx.lineTo(cx + 16, fy); ctx.moveTo(cx, fy - 6); ctx.lineTo(cx, fy - 13); ctx.stroke();
-    // heading strip: runway 26
-    const hy0 = cy - R * 1.15;
     ctx.lineWidth = 1;
-    for (let d = -20; d <= 20; d += 5) {
-      const x = cx + d * 6;
-      ctx.beginPath(); ctx.moveTo(x, hy0); ctx.lineTo(x, hy0 + (d % 10 ? 5 : 9)); ctx.stroke();
-      if (d % 10 === 0 && d) text(String(26 + d / 10), x, hy0 - 9, 10, col(0.7), 'center');
+    // hairline ring: it becomes Earth's limb once the burn starts
+    const ringA = a * 0.34 * (1 - seg(t, T.burn + 1, T.burn + 1.6));
+    if (ringA > 0) {
+      const sw = out(seg(t, T.burn - 0.2, T.burn + 1.6)), Re = limbR(); // radius and centre glide to the limb's circle
+      ctx.strokeStyle = `rgba(${BONE},${ringA.toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(cx, lerp(cy, limbTop(t) + Re, sw), lerp(R, Re, sw), -Math.PI / 2, -Math.PI / 2 + TAU * out(seg(t, 0.1, 1.5))); ctx.stroke();
     }
-    ctx.strokeRect(cx - 18, hy0 - 19, 36, 18); text('260', cx, hy0 - 10, 11, col(1), 'center', 700);
-    // speed box
-    const sx = narrow ? 14 : cx - L - 96;
-    ctx.strokeRect(sx, cy - 15, 70, 30);
-    text(Math.round(speed(t)).toLocaleString('en-US'), sx + 62, cy, 13, col(1), 'right', 700);
-    text('KM/H', sx, cy - 26, 10, col(0.6));
-    text(`ALT ${fmtAlt(altKm(t))}`, sx, cy + 28, 10, col(0.85));
-    ctx.restore();
-  }
-
-  // altitude ladder on a log scale, marked with what lives at each height
-  function ladder(t, a) {
-    if (a <= 0) return;
-    const x = narrow ? w - 76 : Math.min(w - 190, cx + R * 2), y0 = cy + R, y1 = cy - R;
-    const Y = (km) => lerp(y0, y1, Math.log10(1 + km) / Math.log10(1 + 420));
-    ctx.save(); ctx.globalAlpha = a;
-    ctx.strokeStyle = `rgba(${BONE},0.35)`; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
-    const km = altKm(t), y = Y(km);
-    ctx.strokeStyle = `rgba(${SIG},0.9)`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y); ctx.stroke();
-    for (const [mk, label, short] of MARKS) {
-      const my = Y(mk), passed = km >= mk;
-      ctx.fillStyle = passed ? `rgb(${SIG})` : `rgba(${BONE},0.5)`; ctx.fillRect(x - 3, my - 1, 6, 2);
-      text(narrow ? `${short} ${mk || ''}` : `${label} · ${mk ? mk + ' KM' : '0'}`, x + 10, my, narrow ? 9 : 10, `rgba(${BONE},${passed ? 0.9 : 0.45})`);
-    }
-    ctx.fillStyle = `rgb(${SIG})`;
-    ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x - 12, y - 5); ctx.lineTo(x - 12, y + 5); ctx.fill();
-    ctx.restore();
-  }
-
-  function callouts(t) {
-    CALLOUTS.forEach(([at, msg], i) => {
-      const end = Math.min(at + 0.7, (CALLOUTS[i + 1]?.[0] ?? Infinity) - 0.02);
-      const k = seg(t, at, at + 0.06) * (1 - seg(t, end - 0.12, end));
-      if (k <= 0) return;
-      const fs = narrow ? 20 : 28, y = cy + R * 0.62;
-      ctx.font = `700 ${fs}px ${MONO}`;
-      const bw = ctx.measureText(msg).width + 28;
-      ctx.fillStyle = `rgba(3,4,9,${0.7 * k})`; ctx.fillRect(cx - bw / 2, y - fs * 0.8, bw, fs * 1.6);
-      text(msg, cx, y, fs, `rgba(${ICE},${k})`, 'center', 700);
+    // two orbits that draw themselves on, each with a satellite
+    [[highAt(t), 0.3, 9, 0.5, 0.9], [lowAt(t), 0.5, 5.5, -0.7, 1.15]].forEach(([e, delay, dot, ph, sp], i) => {
+      const k = out(seg(t, delay, delay + 1.5));
+      ctx.strokeStyle = `rgba(${BONE},${(a * 0.3).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y, e.rx, e.ry, e.rot, 0, TAU * k); ctx.stroke();
+      const dotA = i === 1 ? 1 - seg(t, T_COAST - 0.6, T_COAST) : 1; // the low orbit's dot gives way to the ember as it arrives
+      if (k < 1 || dotA <= 0) return;
+      const [x, y] = ellPt(e, ph + t * sp);
+      ctx.fillStyle = `rgba(${BONE},${(a * 0.9 * dotA).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(x, y, dot, 0, TAU); ctx.fill();
     });
+    ctx.restore();
+    // corner notes, staggered in
+    const pad = narrow ? 16 : 32, top = narrow ? 76 : 88, bot = layoutY(h, narrow).bot, fade = a * (1 - seg(t, T.light - 0.5, T.light + 0.3));
+    const na = (i) => seg(t, 0.4 + i * 0.3, 0.9 + i * 0.3) * fade;
+    const now = new Date(epoch + t * 1000);
+    const iso = now.toISOString();
+    note(pad, top, 'left', iso.slice(0, 10), `${iso.slice(11, 19)} UTC`, na(0));
+    note(w - pad, top, 'right', 'FLIGHT AV26', 'ORBIT 01 · ARNAV VERMA', na(1));
+    note(pad, bot, 'left', '28.4°N  77.3°E', 'FARIDABAD · LAUNCH SITE', na(2));
+    if (!narrow) {
+      const m = Math.max(0, t - T.burn);
+      note(w - pad, bot, 'right', `T+${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`, 'MISSION CLOCK', na(3));
+    }
   }
 
-  /* ── beat 3: space ────────────────────────────────────── */
-  // Earth's curved edge rises into view once we're above the air
+  /* ── beat 2: the burn ─────────────────────────────────── */
+  // Earth's curved edge rises from the bottom as the ember climbs; the poster's ring swells into it
+  const limbR = () => Math.max(w, h) * 1.4;
+  const limbTop = (t) => lerp(h + 30, h * (narrow ? 0.9 : 0.87), out(seg(t, T.burn - 0.2, T.burn + 1.6)));
   function limb(t) {
-    const a = seg(t, T.space - 0.6, T.space + 0.4) * (1 - seg(t, T.light, T.light + 0.8));
+    const a = seg(t, T.burn - 0.2, T.burn + 1.4) * (1 - seg(t, T.transfer + 0.6, T.light));
     if (a <= 0) return;
-    const Re = Math.max(w, h) * 1.4, top = lerp(h + 30, h * (narrow ? 0.88 : 0.84), out(seg(t, T.space - 0.6, T.space + 1)));
+    const Re = limbR(), top = limbTop(t);
     ctx.save(); ctx.globalAlpha = a;
-    const g = ctx.createLinearGradient(0, top, 0, h);
-    g.addColorStop(0, '#0d1b30'); g.addColorStop(1, '#030409');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, top + Re, Re, 0, TAU); ctx.fill();
+    const gr = ctx.createLinearGradient(0, top, 0, h);
+    gr.addColorStop(0, '#0d1b30'); gr.addColorStop(1, '#030409');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, top + Re, Re, 0, TAU); ctx.fill();
     ctx.strokeStyle = 'rgba(120,175,255,0.8)'; ctx.lineWidth = 3; ctx.shadowColor = 'rgba(90,150,255,0.9)'; ctx.shadowBlur = 24;
     ctx.beginPath(); ctx.arc(cx, top + Re, Re, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
     ctx.restore();
   }
 
-  function banners(t) {
-    const show = (a, b, big, small) => {
-      const k = seg(t, a, a + 0.25) * (1 - seg(t, b - 0.3, b));
-      if (k <= 0) return;
-      const y = cy + Math.min(w, h) * (narrow ? 0.3 : 0.26);
-      text(big, cx, y, narrow ? 34 : 54, `rgba(${BONE},${k})`, 'center', 800, DISPLAY);
-      text(small, cx, y + (narrow ? 30 : 44), narrow ? 10 : 12, `rgba(${SIG},${k})`, 'center', 600);
-    };
-    show(T.space - 0.05, T.space + 0.85, '100 KM', 'KÁRMÁN LINE · SPACE STARTS HERE');
-    show(8.0, 8.95, '408 KM', 'WHERE THE ISS LIVES');
+  // altitude scale on the right edge, log, marked with what lives at each height
+  function scale(t) {
+    const a = seg(t, T.burn, T.burn + 0.5) * (1 - seg(t, T.transfer - 0.4, T.transfer + 0.2));
+    if (a <= 0) return;
+    const x = w - (narrow ? 16 : 32), y0 = layoutY(h, narrow).scaleY0, y1 = h * 0.3, km = altKm(t);
+    const Y = (k) => lerp(y0, y1, Math.log10(1 + k) / Math.log10(1 + 408));
+    ctx.save(); ctx.globalAlpha = a; ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(${BONE},0.3)`;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+    ctx.strokeStyle = `rgba(${SIG},0.9)`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, Y(Math.min(km, 408))); ctx.stroke();
+    ctx.letterSpacing = '0.1em';
+    for (const [mk, label, short] of MARKS.slice(0, 3)) {
+      const my = Y(mk), passed = km >= mk;
+      ctx.fillStyle = passed ? `rgb(${SIG})` : `rgba(${BONE},0.5)`; ctx.fillRect(x - 8, my - 1, 8, 2);
+      text(narrow ? short : label, x - 14, my, narrow ? 8 : 10, `rgba(${BONE},${passed ? 0.9 : 0.45})`, 'right');
+    }
+    ctx.letterSpacing = '0px';
+    ctx.restore();
+  }
+
+  function ember(t) {
+    const live = seg(t, 0.8, 1.4) * (1 - seg(t, T.light - 0.1, T.light + 0.5));
+    if (live <= 0) return;
+    const [hx, hy] = emberPos(t), burning = seg(t, T.burn, T.burn + 0.3);
+    ctx.save();
+    // guide arcs, faint
+    ctx.setLineDash([2, 7]); ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${ICE},${(0.22 * live).toFixed(3)})`;
+    ctx.beginPath();
+    g.arcA.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.stroke();
+    if (t > T.transfer) {
+      ctx.beginPath();
+      g.arcB.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+      ctx.globalAlpha = seg(t, T.transfer, T.transfer + 0.6); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.setLineDash([]);
+    // stage marks stay behind as small rings, their labels flash
+    for (const [at, label] of STAGES) {
+      if (t < at) continue;
+      const [sx, sy] = emberPos(at), flash = seg(t, at, at + 0.15) * (1 - seg(t, at + 0.75, at + 1.05));
+      ctx.strokeStyle = `rgba(${SIG},${(0.5 * live).toFixed(3)})`; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, TAU); ctx.stroke();
+      if (flash > 0) { ctx.letterSpacing = '0.14em'; text(label, sx > w * 0.7 ? sx - 14 : sx + 14, sy + 4, narrow ? 9 : 11, `rgba(${BONE},${(flash * live).toFixed(3)})`, sx > w * 0.7 ? 'right' : 'left', 600); ctx.letterSpacing = '0px'; }
+    }
+    // the streak: recent positions, fading, thinning
+    const n = 18, trail = Array.from({ length: n + 1 }, (_, i) => emberPos(Math.max(0, t - i * 0.04))); // trail[i] is i steps back; each point is sampled once
+    ctx.lineCap = 'round';
+    for (let i = n; i > 0; i--) {
+      const p0 = trail[i], p1 = trail[i - 1], k = 1 - i / n;
+      ctx.strokeStyle = `rgba(${SIG},${(0.8 * k * live * burning).toFixed(3)})`; ctx.lineWidth = 0.6 + 2.6 * k;
+      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+    }
+    // lensed flare through the head
+    if (burning > 0) {
+      const L = w * 0.2, fl = ctx.createLinearGradient(hx - L, 0, hx + L, 0);
+      fl.addColorStop(0, `rgba(${ICE},0)`); fl.addColorStop(0.5, `rgba(${ICE},${(0.55 * live * burning).toFixed(3)})`); fl.addColorStop(1, `rgba(${ICE},0)`);
+      ctx.fillStyle = fl; ctx.fillRect(hx - L, hy - 0.5, L * 2, 1);
+    }
+    // the head
+    const pulse = 0.75 + 0.25 * Math.sin(t * 6);
+    ctx.shadowColor = `rgba(${SIG},0.95)`; ctx.shadowBlur = 18 * pulse;
+    ctx.fillStyle = `rgba(${BONE},${live.toFixed(3)})`; ctx.beginPath(); ctx.arc(hx, hy, 3.6, 0, TAU); ctx.fill();
+    ctx.restore();
+    if (burning > 0 && t < T.light - 0.3) {
+      ctx.letterSpacing = '0.1em';
+      text(`ALT ${fmtAlt(altKm(t))}`, hx > w * 0.7 ? hx - 14 : hx + 14, hy - 14, narrow ? 9 : 11, `rgba(${ICE},${(0.9 * live).toFixed(3)})`, hx > w * 0.7 ? 'right' : 'left', 600);
+      ctx.letterSpacing = '0px';
+    }
+  }
+
+  /* ── beat 3: the transfer ─────────────────────────────── */
+  function moon(t) {
+    const a = seg(t, T.transfer, T.transfer + 0.8) * (1 - seg(t, T.light, T.light + 0.8));
+    if (a <= 0) return;
+    const [mx, my] = g.M, r = R * 0.14;
+    ctx.save(); ctx.globalAlpha = a;
+    const gr = ctx.createRadialGradient(mx - r * 0.35, my - r * 0.35, r * 0.1, mx, my, r);
+    gr.addColorStop(0, '#f3efe6'); gr.addColorStop(0.7, '#b9b3a6'); gr.addColorStop(1, '#4b4a48');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = `rgba(${BONE},0.35)`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(mx, my, r + 9, 0, TAU); ctx.stroke();
+    ctx.letterSpacing = '0.12em';
+    text('THE MOON · 384,400 KM', mx, my + r + 28, narrow ? 8 : 10, `rgba(${BONE},0.8)`, 'center', 600);
+    ctx.letterSpacing = '0px';
+    ctx.restore();
   }
 
   // the idle sky behind the sound gate: a slowly turning RA/Dec grid
@@ -449,23 +410,21 @@ export function createFilm(canvas, { lowPower = false } = {}) {
 
   return {
     drawGate(now) {
+      if (w < 1 || h < 1) return;
       ctx.clearRect(0, 0, w, h);
       stars(now, 0.5);
       chart(now, 0.7);
     },
     draw(t, irisR = 0) {
+      if (w < 1 || h < 1) return;
       ctx.clearRect(0, 0, w, h);
-      const hy = cy + pitch(t) * f * DEG; // the horizon drops as the nose comes up
-      const G = seg(t, 2.55, 3.0) * (1 - seg(t, 6.9, 7.6)); // ground and sky on screen
-      stars(t, t < T.roll ? 0.3 * (1 - seg(t, 2.5, 2.9)) : t < T.light ? seg(t, 6.4, 7.6) : 1 - seg(t, T.light, T.light + 1) * 0.5);
-      world(t, G, hy);
-      clouds(t);
+      // the sky brightens and drifts as we leave Earth behind; it holds at full as the name gathers
+      stars(t, t < T.light ? lerp(0.4, 1, seg(t, T.transfer, T.light)) : 1 - seg(t, T.light, T.light + 1) * 0.5, t > T.transfer ? -(t - T.transfer) * 14 : 0);
       limb(t);
-      hud(t, seg(t, 2.7, 3.1) * (1 - seg(t, 7.5, 8.2)), hy);
-      ladder(t, seg(t, 2.8, 3.2) * (1 - seg(t, 8.6, 9.0)));
-      callouts(t);
-      terminal(t);
-      banners(t);
+      poster(t);
+      scale(t);
+      moon(t);
+      ember(t);
       nameStars(t);
       aperture(irisR);
     },

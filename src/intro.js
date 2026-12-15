@@ -1,12 +1,12 @@
 import { gsap } from 'gsap';
-import { createFilm, T, PROMPT, TYPE_AT, BOOT, SPOOL, CALLOUTS, altKm, fmtAlt } from './film.js';
+import { createFilm, T, STAGES, altKm, fmtAlt } from './film.js';
 
-const CHAPTERS = ['01 — Boot', '02 — Takeoff', '03 — Climb', '04 — First light'];
+const CHAPTERS = ['01 — Poster', '02 — Burn', '03 — Transfer', '04 — First light'];
 const LINES = [
-  [2.85, 0.9, 'TOWER › AV26, runway 26, wind 260 at 8, cleared for takeoff.', true],
-  [3.85, 0.6, 'AV26 › Cleared for takeoff, AV26.', true],
-  [6.2, 0.9, 'Airliners cruise around 11 km. We keep climbing.'],
-  [7.55, 0.9, 'Above 100 km the sky stays black, even at noon.'],
+  [0.9, 1.1, 'AV26 › Faridabad, 28.4°N. Clear night. Standing by.', true],
+  [3.0, 0.9, 'Ignition. Everything below this is air.'],
+  [4.8, 0.9, 'Above 100 km the sky stays black, even at noon.'],
+  [6.9, 0.9, 'AV26 › Translunar burn. 384,400 km to the Moon.', true],
 ];
 
 // Sound gate, then a 12-second film (film.js paints it), then a telescope-aperture iris onto the site.
@@ -45,9 +45,9 @@ export function runIntro({ sound, sceneReady, reduced }) {
 
     const frame = (t) => {
       film.draw(t, iris.r);
-      timeEl.textContent = `AV26 · ALT ${fmtAlt(altKm(t))}`; // same altitude the HUD ladder shows
+      timeEl.textContent = `AV26 · ALT ${fmtAlt(altKm(t))}`; // same altitude the ember's label shows
       progress.style.transform = `scaleX(${(t / T.end).toFixed(4)})`;
-      const c = t < T.roll ? 0 : t < T.rotate ? 1 : t < T.light ? 2 : 3;
+      const c = t < T.burn ? 0 : t < T.transfer ? 1 : t < T.light ? 2 : 3;
       if (c !== chapter) {
         chapter = c;
         chapterEl.textContent = CHAPTERS[c];
@@ -86,10 +86,10 @@ export function runIntro({ sound, sceneReady, reduced }) {
         .to(card, { autoAlpha: 0, y: -24, duration: 0.5, ease: 'power2.in' }, 0)
         .to([hud, skipBtn], { autoAlpha: 1, duration: 0.6 }, 0.2)
         .call(() => sound.music.cue('depart'), null, 0)
-        .call(() => sound.jet(T.space - SPOOL), null, SPOOL) // spool-up, takeoff roar, then it thins out with the air
-        .call(() => { sound.beep(0); sound.music.cue('climb'); sound.music.setIntensity(0.5, 0.6); }, null, T.roll - 0.25)
-        .call(() => sound.whoosh(), null, 5.5) // through the clouds
-        .call(() => { sound.music.cue('orbit'); sound.music.setIntensity(1, 1.5); sound.sparkle(); }, null, T.space)
+        .call(() => sound.jet(T.transfer - T.burn), null, T.burn) // ignition, the roar, then it thins out with the air
+        .call(() => { sound.beep(0); sound.music.cue('climb'); sound.music.setIntensity(0.5, 0.6); }, null, T.burn)
+        .call(() => sound.whoosh(), null, 4.2) // stage separation
+        .call(() => { sound.music.cue('orbit'); sound.music.setIntensity(1, 1.5); sound.sparkle(); }, null, T.transfer)
         .call(() => { caption.textContent = ''; }, null, T.light)
         .call(() => { sound.music.cue('reveal'); sound.hit(); }, null, T.hit)
         .to(hud, { autoAlpha: 0, duration: 0.5 }, T.iris - 0.3)
@@ -97,9 +97,7 @@ export function runIntro({ sound, sceneReady, reduced }) {
         .call(() => { sound.shutter(); sound.whoosh(); sound.music.setIntensity(0.35, 4); gate.classList.add('is-iris'); }, null, T.iris)
         .to(iris, { r: irisMax(), duration: T.end - T.iris, ease: 'power3.inOut', onUpdate: setIris }, T.iris)
         .call(reveal, null, T.iris + 0.4);
-      for (let i = 0; i < PROMPT.length; i++) tl.call(() => sound.typeTick(), null, TYPE_AT[0] + ((TYPE_AT[1] - TYPE_AT[0]) * i) / PROMPT.length);
-      BOOT.forEach(([at]) => tl.call(() => sound.click(), null, at));
-      CALLOUTS.forEach(([at]) => tl.call(() => sound.beep(1), null, at));
+      STAGES.forEach(([at]) => tl.call(() => sound.beep(1), null, at));
       LINES.forEach(([at, dur, text, radio]) => tl.call(() => { tl.add(type(text, dur, radio), at); }, null, at));
       // the 3D sky climbs into its hero framing behind the film, ready for the iris
       const p = { v: 0 };
