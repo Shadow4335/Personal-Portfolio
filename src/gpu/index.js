@@ -41,6 +41,13 @@ export async function createGpuLayer({ canvas, scene, quality, reducedMotion }) 
       alphaMode: 'premultiplied',
     });
 
+    // A validation error does not throw: draws just stop working while the WebGL bodies stay hidden. Hand the sky back instead.
+    gpu.gpu.addEventListener('uncapturederror', (e) => {
+      if (disposed) return;
+      console.warn('WebGPU error, back to the WebGL scene.', e.error && e.error.message);
+      teardown();
+    });
+
     // Nothing is drawn until every layer is built, so a half-ready frame never shows.
     void gpu.lost.then(() => { if (!disposed) { console.warn('WebGPU device lost, back to the WebGL scene'); teardown(); } });
 
