@@ -10,8 +10,9 @@ export const TEXTURES = {
   earthLights: { file: 'earth-lights.webp', high: [2048, 1024], low: [1024, 512], srgb: true },
   earthSpec: { file: 'earth-spec.webp', high: [2048, 1024], low: [1024, 512], srgb: false },
   earthNormal: { file: 'earth-normal.webp', high: [2048, 1024], low: [1024, 512], srgb: false },
-  moonColor: { file: 'moon-color.webp', high: [2048, 1024], low: [1024, 512], srgb: true },
-  moonHeight: { file: 'moon-height.webp', high: [1024, 512], low: [512, 256], srgb: false },
+  earthClouds: { file: 'earth-clouds.webp', high: [4096, 2048], low: [2048, 1024], srgb: false },
+  moonColor: { file: 'moon-color.webp', high: [4096, 2048], low: [2048, 1024], srgb: true },
+  moonHeight: { file: 'moon-height.webp', high: [2048, 1024], low: [1024, 512], srgb: false },
 };
 
 export function texturePlan(quality) {

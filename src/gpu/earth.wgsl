@@ -1,4 +1,4 @@
-// Earth: Blue Marble day side, city lights, ocean glint, relief, procedural drifting clouds with shadows.
+// Earth: Blue Marble day side, city lights, ocean glint, relief, real drifting cloud cover with relief and shadows.
 // Frame: lon 0 faces +z, east toward +x, north +y (same as the WebGL scene), so the two renderers agree.
 import { Camera, world_to_clip, present } from "./common.wgsl";
 import { fbmSimplex3d } from "@vgpu/wgsl-std/noise/simplex";
@@ -7,7 +7,7 @@ import { hash3 } from "@vgpu/wgsl-std/hash";
 struct EarthU {
   sun: vec4f,     // xyz toward the sun
   spin: vec4f,    // cos, sin of the Earth's rotation about +y, cloud drift angle (radians), seconds
-  params: vec4f,  // exposure, lights gain, close-up detail 0..1, cloud octaves
+  params: vec4f,  // exposure, lights gain, close-up detail 0..1, 0
 }
 @group(0) @binding(0) var<uniform> camera: Camera;
 @group(0) @binding(1) var<uniform> u: EarthU;
@@ -16,6 +16,7 @@ struct EarthU {
 @group(0) @binding(4) var specTex: texture_2d<f32>;
 @group(0) @binding(5) var normalTex: texture_2d<f32>;
 @group(0) @binding(6) var samp: sampler;
+@group(0) @binding(7) var cloudTex: texture_2d<f32>;
 
 const TAU: f32 = 6.283185307;
 const PI: f32 = 3.141592654;
@@ -43,22 +44,17 @@ fn dir_to_uv(n: vec3f) -> vec2f {
   return vec2f(atan2(n.x, n.z) / TAU + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) / PI);
 }
 
-// clouds: 0..1 coverage at an object-space direction, drifting eastward with the cloud angle
-fn clouds(n: vec3f, octaves: i32, detail: f32) -> f32 {
-  let c = cos(-u.spin.z);
-  let s = sin(-u.spin.z);
-  let p = rot_y(n, c, s);
-  let lat = abs(asin(clamp(p.y, -1.0, 1.0))) * 57.2958;
-  // clear subtropical belts, busy storm tracks and the equatorial band
-  let thr = 0.5 + 0.13 * exp(-pow((lat - 24.0) / 11.0, 2.0)) - 0.09 * exp(-pow((lat - 55.0) / 14.0, 2.0)) - 0.05 * exp(-pow(lat / 9.0, 2.0));
-  // domain warp gives the swirl of weather systems; stretch east-west like zonal winds
-  let q = vec3f(p.x * 1.0, p.y * 1.7, p.z * 1.0) * 2.4;
-  let warp = vec3f(fbmSimplex3d(q * 0.8 + 3.1, 3, 2.0, 0.5), fbmSimplex3d(q * 0.8 + 7.7, 3, 2.0, 0.5), fbmSimplex3d(q * 0.8 + 11.3, 3, 2.0, 0.5));
-  var f = fbmSimplex3d(q + warp * 0.9 + u.spin.w * 0.00003, octaves, 2.1, 0.52) * 0.5 + 0.5;
+// clouds: real satellite cover, 0..1 at an object-space direction, drifting eastward with the cloud angle
+fn clouds(n: vec3f, dx: vec2f, dy: vec2f, detail: f32) -> f32 {
+  let uv = dir_to_uv(n) - vec2f(u.spin.z / TAU, 0.0);
+  var f = textureSampleGrad(cloudTex, samp, uv, dx, dy).r;
   if (detail > 0.01) {
-    f = f + (fbmSimplex3d(p * 60.0, 3, 2.2, 0.5)) * 0.07 * detail;
+    // the map's texels are ~10 km: fray the edges with fine noise that drifts with the clouds
+    let p = rot_y(n, cos(-u.spin.z), sin(-u.spin.z));
+    let grain = fbmSimplex3d(p * 260.0, 4, 2.2, 0.55) + 0.5 * fbmSimplex3d(p * 1300.0, 2, 2.0, 0.5);
+    f = clamp(f + grain * detail * 1.4 * f * (1.0 - 0.6 * f), 0.0, 1.0);
   }
-  return smoothstep(thr - 0.02, thr + 0.2, f);
+  return smoothstep(0.02, 0.92, f);
 }
 
 // fine point lights for close range: only the 2x2x2 nearest cells matter for small radii
@@ -115,9 +111,17 @@ fn towns(x: vec3f) -> f32 {
   let NL = dot(Ng, sunW);
   let NLr = dot(N, sunW);
 
-  let octaves = i32(u.params.w);
-  let cloud = clouds(n, octaves, detail);
-  let cshadow = clouds(normalize(n + sunO * 0.008), max(octaves - 2, 3), 0.0);
+  let cloud = clouds(n, dx, dy, detail);
+  // the shadow falls away from the sun, further as the sun gets lower
+  let sunT = sunO - n * dot(sunO, n);
+  let cshadow = clouds(normalize(n + sunT * (0.0022 / max(NL, 0.2))), dx, dy, detail);
+  // cloud tops have shape: thicker is higher, so the coverage gradient tilts the lighting
+  let texel = 2.0 / vec2f(textureDimensions(cloudTex, 0));
+  let step_e = texel.x * TAU * max(sqrt(1.0 - n.y * n.y), 0.05);
+  let step_n = texel.y * PI;
+  let gE = clouds(normalize(n + east * step_e), dx, dy, detail) - clouds(normalize(n - east * step_e), dx, dy, detail);
+  let gN = clouds(normalize(n + north * step_n), dx, dy, detail) - clouds(normalize(n - north * step_n), dx, dy, detail);
+  let Nc = rot_y(normalize(n - (east * gE + north * gN) * 0.45), cs, sn);
 
   let sunC = vec3f(1.0, 0.96, 0.9) * 3.2;
   let day = max(NLr, 0.0) * smoothstep(-0.02, 0.06, NL);
@@ -132,10 +136,11 @@ fn towns(x: vec3f) -> f32 {
   let glint = (pow(NH, 300.0) * 5.0 + pow(NH, 28.0) * 0.12) * (0.35 + fr);
   col = col + sunC * redden * glint * max(NL, 0.0) * ocean * (1.0 - cloud);
 
-  col = col * (1.0 - 0.5 * cshadow * smoothstep(0.0, 0.2, NL));
-  let cLit = max(NL, 0.0) * 0.9 + 0.1 * smoothstep(-0.12, 0.08, NL);
+  col = col * (1.0 - 0.6 * cshadow * (1.0 - 0.5 * cloud) * smoothstep(0.0, 0.2, NL));
+  // high tops stay sunlit a little past the ground's terminator
+  let cLit = max(dot(Nc, sunW), 0.0) * smoothstep(-0.1, 0.06, NL) * 0.9 + 0.1 * smoothstep(-0.12, 0.08, NL);
   let cc = vec3f(0.9, 0.92, 0.95) * sunC * mix(vec3f(1.0, 0.45, 0.2), vec3f(1.0), smoothstep(-0.06, 0.3, NL)) * cLit;
-  col = mix(col, cc, cloud);
+  col = mix(col, cc, cloud * 0.97);
   col = col + vec3f(0.6, 0.7, 0.9) * 0.006 * cloud * (1.0 - max(NL, 0.0));
 
   let night = 1.0 - smoothstep(-0.16, 0.02, NL);

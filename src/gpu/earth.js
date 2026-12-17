@@ -22,7 +22,7 @@ export function createEarth(gpu, textures, surf, { quality }) {
 
   const earth = draw(gpu, {
     shader: earthShader, geometry: planet, cull: 'back',
-    set: { colorTex: textures.earthColor, lightsTex: textures.earthLights, specTex: textures.earthSpec, normalTex: textures.earthNormal, samp },
+    set: { colorTex: textures.earthColor, lightsTex: textures.earthLights, specTex: textures.earthSpec, normalTex: textures.earthNormal, cloudTex: textures.earthClouds, samp },
   });
   // outside the atmosphere: front faces, tested against the planet and Moon. Inside: back faces, no depth test.
   const atmoOptions = { shader: atmoShader, geometry: shell, blend: 'premultiplied' };
@@ -35,7 +35,6 @@ export function createEarth(gpu, textures, surf, { quality }) {
   };
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const steps = high ? 16 : 8;
-  const octaves = high ? 6 : 4;
 
   return {
     draw(pass, st) {
@@ -49,7 +48,7 @@ export function createEarth(gpu, textures, surf, { quality }) {
         u: {
           sun,
           spin: [Math.cos(st.earthRotY), Math.sin(st.earthRotY), st.time * 0.0004 * Math.PI * 2, st.time],
-          params: [st.exposure, 1.3, 1 - smooth(0.12, 0.5, dE - 1), octaves],
+          params: [st.exposure, 1.3, 1 - smooth(0.12, 0.5, dE - 1), 0],
         },
       });
       pass.draw(earth);

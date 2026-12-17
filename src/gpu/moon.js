@@ -34,7 +34,7 @@ export function createMoon(gpu, textures, surf, { quality }) {
           ax: [...b.x, 0], ay: [...b.y, 0], az: [...b.z, 0],
           sun: [st.sun[0], st.sun[1], st.sun[2], 0],
           earth: [...earth, 0.14],
-          params: [st.exposure, 1 - smooth(0.2, 3.0, dMoon - r), 6.0, 0],
+          params: [st.exposure, 1 - smooth(0.2, 3.0, dMoon - r), 3.2, high ? 24 : 12],
         },
       });
       pass.draw(moon);

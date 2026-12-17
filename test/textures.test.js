@@ -6,9 +6,9 @@ import { TEXTURES, TEX_BASE, TOTAL_BUDGET_BYTES, texturePlan, mipSizes } from '.
 
 const pub = (f) => fileURLToPath(new URL(`../public/tex/${f}`, import.meta.url));
 
-test('the high plan names six web-served WebP files', () => {
+test('the high plan names seven web-served WebP files', () => {
   const plan = texturePlan('high');
-  assert.equal(plan.length, 6);
+  assert.equal(plan.length, 7);
   for (const p of plan) assert.ok(p.url.startsWith(TEX_BASE) && p.url.endsWith('.webp'), p.url);
 });
 
@@ -21,7 +21,7 @@ test('every low size is no larger than its high size', () => {
 test('colour maps are sRGB and data maps are not', () => {
   assert.equal(TEXTURES.earthColor.srgb, true);
   assert.equal(TEXTURES.moonColor.srgb, true);
-  for (const k of ['earthSpec', 'earthNormal', 'moonHeight']) assert.equal(TEXTURES[k].srgb, false, k);
+  for (const k of ['earthSpec', 'earthNormal', 'earthClouds', 'moonHeight']) assert.equal(TEXTURES[k].srgb, false, k);
 });
 
 test('every planned file exists and the total stays inside the budget', () => {
@@ -42,4 +42,10 @@ test('mipSizes halves each side down to 1x1, never below 1', () => {
 
 test('mipSizes rejects sizes that are not positive integers', () => {
   for (const [w, h] of [[0, 4], [4, 0], [-2, 2], [2.5, 2], [NaN, 2]]) assert.throws(() => mipSizes(w, h), RangeError, `${w}x${h}`);
+});
+
+test('the real cloud layer and the Moon maps are fine enough for close-up views', () => {
+  assert.deepEqual(TEXTURES.earthClouds.high, [4096, 2048]);
+  assert.deepEqual(TEXTURES.moonColor.high, [4096, 2048]);
+  assert.deepEqual(TEXTURES.moonHeight.high, [2048, 1024]);
 });
