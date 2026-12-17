@@ -337,6 +337,20 @@ main, .foot { position: relative; z-index: 2; }
   box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(236, 230, 218, 0.06);
 }
 .m-side { display: flex; flex-direction: column; gap: 10px; }
+/* carousel depth: a veil dims the cards behind, and the front card's layers float (--lift is 1 only at the front) */
+@media (min-width: 901px) {
+  .orbit-track { transform-style: preserve-3d; }
+  .mission { position: relative; }
+  .mission::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--void);
+    opacity: var(--veil, 0); pointer-events: none; transform: translateZ(1px);
+  }
+  .m-side, .m-body { transform-style: preserve-3d; }
+  .patch-wrap { transform: translateZ(calc(var(--lift, 0) * 64px)); }
+  .m-name { transform: translateZ(calc(var(--lift, 0) * 44px)); }
+  .m-tag, .m-links { transform: translateZ(calc(var(--lift, 0) * 30px)); }
+  .m-code, .m-status, .m-stack { transform: translateZ(calc(var(--lift, 0) * 18px)); }
+}
 .patch-wrap { position: relative; width: 100%; max-width: 200px; aspect-ratio: 1; margin-bottom: 10px; }
 .patch, .patch-spin { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .patch * { vector-effect: non-scaling-stroke; }

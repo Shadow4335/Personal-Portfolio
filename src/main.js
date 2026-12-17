@@ -1,3 +1,4 @@
+import { cardPose } from './carousel.js';
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
@@ -133,16 +134,28 @@ mm.add({ wide: '(min-width: 901px)', narrow: '(max-width: 900px)' }, (ctx) => {
       const f = cards[0], l = cards[cards.length - 1];
       return l.offsetLeft + l.offsetWidth / 2 - (f.offsetLeft + f.offsetWidth / 2);
     };
-    // Cards swing on a shallow arc: the further from centre, the more they turn away and recede.
+    // Cards sit on a deep arc: neighbours drop back, turn inward, dim and soften; the front card's layers lift.
+    const lean = { x: 0, y: 0 }; // pointer position over the carousel, -1..1
     const tilt = () => {
-      const cx = innerWidth / 2;
+      const x = gsap.getProperty(track, 'x');
+      const gap = cards[1].offsetLeft - cards[0].offsetLeft;
       for (const c of cards) {
-        const b = c.getBoundingClientRect();
-        const a = Math.max(-1, Math.min(1, (b.left + b.width / 2 - cx) / innerWidth));
-        c.style.transform = `translateZ(${(-Math.abs(a) * 420).toFixed(1)}px) rotateY(${(a * -32).toFixed(2)}deg)`;
-        c.style.opacity = (1 - Math.min(1, Math.abs(a) * 1.15) * 0.65).toFixed(3);
+        const p = cardPose((c.offsetLeft - cards[0].offsetLeft + x) / gap);
+        c.style.transform = `translate3d(${p.x}px, 0, ${p.z}px) rotateY(${(p.ry + lean.x * 7 * p.lift).toFixed(2)}deg) rotateX(${(-lean.y * 5 * p.lift).toFixed(2)}deg)`;
+        c.style.filter = p.blur && !reduced ? `blur(${p.blur}px)` : '';
+        c.style.setProperty('--veil', p.veil);
+        c.style.setProperty('--lift', p.lift);
       }
     };
+    const orbit = $('.orbit');
+    const leanTo = (nx, ny) => gsap.to(lean, { x: nx, y: ny, duration: 0.6, ease: 'power2.out', overwrite: true, onUpdate: tilt });
+    const onMove = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const b = orbit.getBoundingClientRect();
+      leanTo(((e.clientX - b.left) / b.width) * 2 - 1, ((e.clientY - b.top) / b.height) * 2 - 1);
+    };
+    const onLeave = () => leanTo(0, 0);
+    if (!reduced) { orbit.addEventListener('pointermove', onMove); orbit.addEventListener('pointerleave', onLeave); }
     gsap.to(track, {
       x: () => -span(),
       ease: 'none',
@@ -150,7 +163,13 @@ mm.add({ wide: '(min-width: 901px)', narrow: '(max-width: 900px)' }, (ctx) => {
       scrollTrigger: { trigger: '.orbit', start: 'center center', end: () => '+=' + span() * 1.15, pin: true, scrub: reduced ? true : 0.9, invalidateOnRefresh: true, refreshPriority: 1, onRefresh: tilt, onToggle: (st) => root.classList.toggle('in-orbit', st.isActive) },
     });
     tilt();
-    return () => { root.classList.remove('in-orbit'); cards.forEach((c) => { c.style.transform = ''; c.style.opacity = ''; }); };
+    return () => {
+      root.classList.remove('in-orbit');
+      orbit.removeEventListener('pointermove', onMove);
+      orbit.removeEventListener('pointerleave', onLeave);
+      gsap.killTweensOf(lean);
+      cards.forEach((c) => { c.style.transform = c.style.filter = ''; c.style.removeProperty('--veil'); c.style.removeProperty('--lift'); });
+    };
   }
   if (!reduced) cards.forEach((c) => gsap.from(c, {
     rotationX: 18, y: 90, opacity: 0, transformPerspective: 1100, transformOrigin: '50% 0%', ease: 'none',
